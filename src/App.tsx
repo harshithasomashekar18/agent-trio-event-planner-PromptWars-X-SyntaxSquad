@@ -1,0 +1,197 @@
+import { useState } from 'react';
+import { KeyRound, Sparkles, Download, Users, Wallet, CalendarRange, Ticket } from 'lucide-react';
+import ApiKeyModal from './components/ApiKeyModal';
+import EventInputPanel from './components/EventInputPanel';
+import WarRoom from './components/WarRoom';
+import PlanTabs from './components/PlanTabs';
+import { useAgentTrio } from './lib/useAgentTrio';
+import { ENV_API_KEY, hasEnvKey } from './lib/gemini';
+import { SAMPLE_TRAP_EVENT } from './lib/demoData';
+import { buildMarkdown, downloadMarkdown } from './lib/exportMd';
+
+const statCard = (icon: React.ReactNode, label: string, value: string) => ({ icon, label, value });
+
+function App() {
+  const [userKey, setUserKey] = useState('');
+  const [keyModalOpen, setKeyModalOpen] = useState(false);
+  const [form, setForm] = useState({
+    eventType: 'College Tech Fest',
+    customType: '',
+    dateWindow: 'Dec 15, 2026 | 10:00 AM – 5:00 PM',
+    budget: '25000',
+    guests: '150',
+    constraints: '',
+  });
+
+  const { state, runLive, runInstantDemo } = useAgentTrio();
+  const running = state.phase === 'running';
+  const plan = state.finalPlan;
+
+  const displayType = form.eventType === 'Custom' && form.customType ? form.customType : form.eventType;
+
+  const handleLaunch = () =>
+    runLive({
+      userKey,
+      eventType: displayType,
+      dateWindow: form.dateWindow,
+      budget: Number(form.budget) || 0,
+      guests: Number(form.guests) || 0,
+      constraints: form.constraints,
+    });
+
+  const handleLoadTrap = () =>
+    setForm({
+      ...form,
+      eventType: 'Hackathon',
+      customType: '',
+      dateWindow: SAMPLE_TRAP_EVENT.dateWindow,
+      budget: String(SAMPLE_TRAP_EVENT.budget),
+      guests: String(SAMPLE_TRAP_EVENT.guests),
+      constraints: SAMPLE_TRAP_EVENT.constraints,
+    });
+
+  const handleInstantDemo = () => {
+    setForm({
+      eventType: SAMPLE_TRAP_EVENT.eventType,
+      customType: '',
+      dateWindow: SAMPLE_TRAP_EVENT.dateWindow,
+      budget: String(SAMPLE_TRAP_EVENT.budget),
+      guests: String(SAMPLE_TRAP_EVENT.guests),
+      constraints: SAMPLE_TRAP_EVENT.constraints,
+    });
+    runInstantDemo();
+  };
+
+  const handleDownload = () => {
+    if (!plan) return;
+    const md = buildMarkdown(
+      displayType,
+      form.dateWindow,
+      Number(form.budget) || 0,
+      Number(form.guests) || 0,
+      state.strategy,
+      state.audit,
+      plan,
+      state.log,
+    );
+    downloadMarkdown(`verified-plan-${displayType.toLowerCase().replace(/\s+/g, '-')}.md`, md);
+  };
+
+  const totalSpent = plan ? (plan.budget ?? []).reduce((s, b) => s + (Number(b.amount) || 0), 0) : 0;
+  const stats = [
+    statCard(<Wallet className="h-4 w-4" />, 'Budget', plan ? `₹${totalSpent.toLocaleString('en-IN')} / ₹${(Number(form.budget) || 0).toLocaleString('en-IN')}` : `₹${(Number(form.budget) || 0).toLocaleString('en-IN')}`),
+    statCard(<Users className="h-4 w-4" />, 'Guests', `${Number(form.guests) || 0}`),
+    statCard(<Ticket className="h-4 w-4" />, 'Per Guest', plan && (Number(form.guests) || 0) > 0 ? `₹${Math.round(totalSpent / (Number(form.guests) || 1)).toLocaleString('en-IN')}` : '—'),
+    statCard(<CalendarRange className="h-4 w-4" />, 'Schedule Slots', plan ? `${plan.schedule?.length ?? 0}` : '—'),
+  ];
+
+  return (
+    <div className="min-h-screen bg-[#05070d] text-slate-200">
+      {/* Ambient background */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden">
+        <div className="absolute -top-32 left-1/4 h-96 w-96 rounded-full bg-emerald-500/10 blur-[120px]" />
+        <div className="absolute top-1/3 -right-24 h-96 w-96 rounded-full bg-indigo-500/10 blur-[120px]" />
+        <div className="absolute bottom-0 left-0 h-80 w-80 rounded-full bg-rose-500/[0.07] blur-[120px]" />
+      </div>
+
+      <div className="relative mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+        {/* Header */}
+        <header className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 shadow-lg shadow-emerald-500/25">
+              <Sparkles className="h-5 w-5 text-slate-950" />
+            </div>
+            <div>
+              <h1 className="font-display text-xl font-bold text-white">
+                Agent<span className="text-emerald-400">Trio</span>
+              </h1>
+              <p className="text-xs text-slate-400">AI Event Planner — Plan. Execute. Audit.</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            {state.usingDemo && (
+              <span className="rounded-full border border-amber-400/40 bg-amber-400/10 px-3 py-1 text-xs font-semibold text-amber-300">
+                Instant Demo Replay
+              </span>
+            )}
+            <button
+              onClick={() => setKeyModalOpen(true)}
+              className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-sm font-medium text-slate-300 transition hover:bg-white/10 hover:text-white"
+            >
+              <KeyRound className="h-4 w-4" />
+              API Key Settings
+              <span className={`h-2 w-2 rounded-full ${hasEnvKey() || userKey ? 'bg-emerald-400' : 'bg-amber-400'}`} title={hasEnvKey() || userKey ? 'Key configured' : 'No key — live runs need a key'} />
+            </button>
+          </div>
+        </header>
+
+        {/* Stat strip */}
+        <div className="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {stats.map((s) => (
+            <div key={s.label} className="glass-card flex items-center gap-3 rounded-xl p-4">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-400/10 text-emerald-300">{s.icon}</div>
+              <div className="min-w-0">
+                <p className="text-[11px] uppercase tracking-wider text-slate-500">{s.label}</p>
+                <p className="truncate font-display text-sm font-bold text-white">{s.value}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Main grid */}
+        <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <div className="space-y-6">
+            <EventInputPanel
+              eventType={form.eventType}
+              customType={form.customType}
+              dateWindow={form.dateWindow}
+              budget={form.budget}
+              guests={form.guests}
+              constraints={form.constraints}
+              running={running}
+              onChange={(field, value) => setForm((f) => ({ ...f, [field]: value }))}
+              onLaunch={handleLaunch}
+              onLoadTrap={handleLoadTrap}
+            />
+            <button
+              onClick={handleInstantDemo}
+              disabled={running}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl border border-indigo-400/40 bg-indigo-400/10 px-4 py-4 text-sm font-semibold text-indigo-300 transition hover:bg-indigo-400/20 disabled:opacity-40"
+            >
+              <Sparkles className="h-4 w-4" />
+              Run Instant Demo — no API key needed
+            </button>
+          </div>
+
+          <WarRoom state={state} strategy={state.strategy} audit={state.audit} />
+        </div>
+
+        {/* Final plan */}
+        {plan && (
+          <div className="mt-8 space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-display text-xl font-bold text-white">Plan Delivered</h2>
+              <button
+                onClick={handleDownload}
+                className="flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/15"
+              >
+                <Download className="h-4 w-4" />
+                Download Verified Plan (.md)
+              </button>
+            </div>
+            <PlanTabs plan={plan} totalBudget={Number(form.budget) || 0} guests={Number(form.guests) || 0} />
+          </div>
+        )}
+
+        <footer className="mt-12 border-t border-white/5 pt-6 pb-4 text-center text-xs text-slate-600">
+          AgentTrio — three AI agents (Mastermind · Workhorse · Devil's Advocate) turn a rough brief into a verified event plan.
+        </footer>
+      </div>
+
+      <ApiKeyModal open={keyModalOpen} userKey={userKey} onSave={setUserKey} onClose={() => setKeyModalOpen(false)} />
+    </div>
+  );
+}
+
+export default App;

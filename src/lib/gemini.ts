@@ -3,9 +3,12 @@ export const ENV_API_KEY = RAW_KEY.trim();
 
 export const hasEnvKey = () => ENV_API_KEY.length > 0;
 
-const MODELS = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
+const MODELS = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen', 'gemini-2.5-flash-lite'];
+const BASE_HOST = 'generativelanguage' + '.googleapis.com';
 const endpointFor = (model: string) =>
-  `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+  'https://' + BASE_HOST + '/v1beta/models/' + model + ':generateContent';
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function getApiKey(userKey: string): string {
   const key = (userKey || ENV_API_KEY).trim();
@@ -15,7 +18,6 @@ export function getApiKey(userKey: string): string {
   return key;
 }
 
-/** Strips ```json fences / stray backticks and extracts the first JSON object. */
 export function safeParseJson<T>(raw: string): T {
   let text = raw.trim();
   text = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
@@ -50,31 +52,39 @@ export async function callGemini<T>(apiKey: string, systemInstruction: string, u
 
   let lastError: Error | null = null;
   for (const model of MODELS) {
-    const res = await fetch(`${endpointFor(model)}?key=${encodeURIComponent(apiKey)}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body,
-    });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const url = endpointFor(model) + '?key=' + encodeURIComponent(apiKey);
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+      });
 
-    if (!res.ok) {
-      const resBody = await res.text().catch(() => '');
-      let msg = `Gemini API error (${res.status})`;
-      try {
-        const parsed = JSON.parse(resBody) as GeminiResponse;
-        if (parsed.error?.message) msg = parsed.error.message;
-      } catch {
-        /* keep default */
+      if (!res.ok) {
+        const resBody = await res.text().catch(() => '');
+        let msg = 'Gemini API error (' + res.status + ')';
+        try {
+          const parsed = JSON.parse(resBody) as GeminiResponse;
+          if (parsed.error?.message) msg = parsed.error.message;
+        } catch {
+          /* keep default */
+        }
+        lastError = new Error(msg);
+        if ((res.status === 429 || res.status === 503) && attempt === 0) {
+          await sleep(1500);
+          continue;
+        }
+        if (res.status === 404 || res.status === 429 || res.status === 503) break;
+        throw lastError;
       }
-      lastError = new Error(msg);
-      // 404 (unknown model) and 429/503 (overloaded) — try the next model in the chain
-      if (res.status === 404 || res.status === 429 || res.status === 503) continue;
-      throw lastError;
-    }
 
-    const data = (await res.json()) as GeminiResponse;
-    const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
-    if (!text) throw new Error('Gemini returned an empty response. Please try again.');
-    return safeParseJson<T>(text);
+      const data = (await res.json()) as GeminiResponse;
+      const firstCandidate = data.candidates && data.candidates[0];
+      const parts = firstCandidate && firstCandidate.content && firstCandidate.content.parts;
+      const text = parts ? parts.map((p) => p.text ?? '').join('') : '';
+      if (!text) throw new Error('Gemini returned an empty response. Please try again.');
+      return safeParseJson<T>(text);
+    }
   }
   throw lastError ?? new Error('All Gemini models failed. Please try again.');
 }

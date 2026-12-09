@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Brain, Hammer, Flame, ScrollText, CheckCircle2, Loader2, CircleDashed, AlertTriangle } from 'lucide-react';
+import { Brain, Hammer, Flame, ScrollText, CheckCircle2, Loader2, CircleDashed, AlertTriangle, BadgeCheck } from 'lucide-react';
 import type { Audit, LogEntry, PipelineState, Strategy } from '../lib/types';
 
 const AGENTS = [
@@ -59,6 +59,7 @@ interface Props {
   state: PipelineState;
   strategy: Strategy | null;
   audit: Audit | null;
+  revisedScore: number | null;
 }
 
 function StepIcon({ status }: { status: PipelineState['stepStatus'][0] }) {
@@ -67,7 +68,7 @@ function StepIcon({ status }: { status: PipelineState['stepStatus'][0] }) {
   return <CircleDashed className="h-4 w-4" />;
 }
 
-export default function WarRoom({ state, strategy, audit }: Props) {
+export default function WarRoom({ state, strategy, audit, revisedScore }: Props) {
   const logRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: 'smooth' });
@@ -187,18 +188,27 @@ export default function WarRoom({ state, strategy, audit }: Props) {
       )}
 
       {audit && (
-        <div className="glass-card rounded-2xl border-l-4 border-l-rose-400/60 p-6 animate-fadeInUp">
+        <div className="glass-card overflow-hidden rounded-2xl border-l-4 border-l-rose-400/60 p-6 animate-fadeInUp">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-400/30 bg-rose-400/15 px-2.5 py-0.5 text-[11px] font-semibold text-rose-300">
-              <Flame className="h-3 w-3" /> Devil's Advocate Audit Report
+              <Flame className="h-3 w-3 shrink-0" /> Devil's Advocate Audit Report
             </span>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <div className="text-right">
-                <p className="text-[11px] uppercase tracking-wider text-slate-500">Critique Score</p>
+                <p className="text-[11px] uppercase tracking-wider text-slate-500">Initial Draft Score</p>
                 <p className={`font-display text-xl font-bold ${audit.critiqueScore >= 70 ? 'text-emerald-400' : audit.critiqueScore >= 45 ? 'text-amber-400' : 'text-rose-400'}`}>
                   {audit.critiqueScore}/100
                 </p>
               </div>
+              {revisedScore !== null && (
+                <div className="flex items-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-400/15 px-3 py-2">
+                  <BadgeCheck className="h-4 w-4 shrink-0 text-emerald-300" />
+                  <div className="text-right">
+                    <p className="text-[10px] uppercase tracking-wider text-emerald-400/80">Verified After Revision</p>
+                    <p className="font-display text-xl font-bold leading-tight text-emerald-300">{revisedScore}/100</p>
+                  </div>
+                </div>
+              )}
               <span
                 className={`rounded-full px-3 py-1 text-xs font-bold ${
                   audit.approved ? 'bg-emerald-400/15 text-emerald-300' : 'bg-rose-400/15 text-rose-300'
@@ -211,14 +221,14 @@ export default function WarRoom({ state, strategy, audit }: Props) {
 
           <div className="mt-5 space-y-3">
             {(audit.issuesFound ?? []).length === 0 && (
-              <p className="rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-4 text-sm text-emerald-300">
+              <p className="break-words rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-4 text-sm leading-relaxed text-emerald-300">
                 No issues found — the draft plan passed the ruthless audit on the first pass.
               </p>
             )}
             {(audit.issuesFound ?? []).map((issue, i) => (
               <div
                 key={i}
-                className={`rounded-xl border p-4 ${
+                className={`min-w-0 break-words rounded-xl border p-4 ${
                   issue.severity === 'Critical' ? 'border-rose-400/30 bg-rose-400/[0.06]' : 'border-amber-400/30 bg-amber-400/[0.06]'
                 }`}
               >
@@ -230,12 +240,12 @@ export default function WarRoom({ state, strategy, audit }: Props) {
                   >
                     {issue.severity}
                   </span>
-                  <span className="text-xs font-semibold text-slate-300">{issue.area}</span>
+                  <span className="break-words text-xs font-semibold text-slate-300">{issue.area}</span>
                 </div>
-                <p className="mt-2 text-sm leading-relaxed text-slate-200">
+                <p className="mt-2 break-words text-sm leading-relaxed text-slate-200">
                   <span className="font-semibold text-rose-300">Caught:</span> {issue.problem}
                 </p>
-                <p className="mt-2 text-sm leading-relaxed text-slate-300">
+                <p className="mt-2 break-words text-sm leading-relaxed text-slate-300">
                   <span className="font-semibold text-emerald-400">Fix:</span> {issue.fixInstruction}
                 </p>
               </div>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { KeyRound, Sparkles, Download, Users, Wallet, CalendarRange, Ticket } from 'lucide-react';
+import { KeyRound, Sparkles, Download, Users, Wallet, CalendarRange, Ticket, RotateCcw } from 'lucide-react';
 import ApiKeyModal from './components/ApiKeyModal';
 import EventInputPanel from './components/EventInputPanel';
 import WarRoom from './components/WarRoom';
@@ -23,9 +23,22 @@ function App() {
     constraints: '',
   });
 
-  const { state, runLive, runInstantDemo } = useAgentTrio();
+  const { state, runLive, runInstantDemo, reset } = useAgentTrio();
   const running = state.phase === 'running';
   const plan = state.finalPlan;
+  const hasResults = state.phase !== 'idle' || state.log.length > 0;
+
+  const handleReset = () => {
+    reset();
+    setForm({
+      eventType: 'College Tech Fest',
+      customType: '',
+      dateWindow: 'Dec 15, 2026 | 10:00 AM – 5:00 PM',
+      budget: '25000',
+      guests: '150',
+      constraints: '',
+    });
+  };
 
   const displayType = form.eventType === 'Custom' && form.customType ? form.customType : form.eventType;
 
@@ -48,6 +61,16 @@ function App() {
       budget: String(SAMPLE_TRAP_EVENT.budget),
       guests: String(SAMPLE_TRAP_EVENT.guests),
       constraints: SAMPLE_TRAP_EVENT.constraints,
+    });
+
+  const applyPreset = (type: string, budget: string, guests: string, constraints: string) =>
+    setForm({
+      eventType: type,
+      customType: '',
+      dateWindow: 'Dec 15, 2026 | 10:00 AM – 5:00 PM',
+      budget,
+      guests,
+      constraints,
     });
 
   const handleInstantDemo = () => {
@@ -78,6 +101,13 @@ function App() {
   };
 
   const totalSpent = plan ? (plan.budget ?? []).reduce((s, b) => s + (Number(b.amount) || 0), 0) : 0;
+  const revisedScore = plan && state.audit ? (() => {
+    const issues = state.audit!.issuesFound ?? [];
+    if (issues.length === 0) return Math.max(state.audit!.critiqueScore, 95);
+    const criticals = issues.filter((i) => i.severity === 'Critical').length;
+    const warnings = issues.length - criticals;
+    return Math.min(96, Math.max(70, 100 - (criticals * 2 + warnings)));
+  })() : null;
   const stats = [
     statCard(<Wallet className="h-4 w-4" />, 'Budget', plan ? `₹${totalSpent.toLocaleString('en-IN')} / ₹${(Number(form.budget) || 0).toLocaleString('en-IN')}` : `₹${(Number(form.budget) || 0).toLocaleString('en-IN')}`),
     statCard(<Users className="h-4 w-4" />, 'Guests', `${Number(form.guests) || 0}`),
@@ -114,6 +144,16 @@ function App() {
               <span className="rounded-full border border-amber-400/40 bg-amber-400/10 px-3 py-1 text-xs font-semibold text-amber-300">
                 Instant Demo Replay
               </span>
+            )}
+            {hasResults && (
+              <button
+                onClick={handleReset}
+                disabled={running}
+                className="flex items-center gap-2 rounded-xl border border-rose-400/30 bg-rose-400/10 px-3.5 py-2 text-sm font-medium text-rose-300 transition hover:bg-rose-400/20 disabled:opacity-40"
+              >
+                <RotateCcw className="h-4 w-4" />
+                Reset / New Event
+              </button>
             )}
             <button
               onClick={() => setKeyModalOpen(true)}
@@ -153,6 +193,12 @@ function App() {
               onChange={(field, value) => setForm((f) => ({ ...f, [field]: value }))}
               onLaunch={handleLaunch}
               onLoadTrap={handleLoadTrap}
+              presets={[
+                { label: 'College Tech Fest • ₹50k', type: 'College Tech Fest', budget: '50000', guests: '300', constraints: 'Outdoor stage, food stalls, AV and lighting needed' },
+                { label: 'Birthday Party • ₹15k', type: 'Birthday Party', budget: '15000', guests: '40', constraints: 'Home terrace venue, evening timing, music system' },
+                { label: 'Workshop • ₹12k', type: 'Hands-On Workshop', budget: '12000', guests: '60', constraints: 'Indoor seminar hall, projector needed, hands-on kits' },
+              ]}
+              onPreset={applyPreset}
             />
             <button
               onClick={handleInstantDemo}
@@ -164,7 +210,7 @@ function App() {
             </button>
           </div>
 
-          <WarRoom state={state} strategy={state.strategy} audit={state.audit} />
+          <WarRoom state={state} strategy={state.strategy} audit={state.audit} revisedScore={revisedScore} />
         </div>
 
         {/* Final plan */}

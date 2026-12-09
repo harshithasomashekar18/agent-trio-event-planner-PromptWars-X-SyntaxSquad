@@ -2,6 +2,14 @@ import { useState } from 'react';
 import { Wand2, Rocket, ChevronDown } from 'lucide-react';
 import { SAMPLE_TRAP_EVENT } from '../lib/demoData';
 
+interface Preset {
+  label: string;
+  type: string;
+  budget: string;
+  guests: string;
+  constraints: string;
+}
+
 interface Props {
   eventType: string;
   customType: string;
@@ -10,9 +18,11 @@ interface Props {
   guests: string;
   constraints: string;
   running: boolean;
+  presets: Preset[];
   onChange: (field: string, value: string) => void;
   onLaunch: () => void;
   onLoadTrap: () => void;
+  onPreset: (type: string, budget: string, guests: string, constraints: string) => void;
 }
 
 const EVENT_TYPES = ['College Tech Fest', 'Hands-On Workshop', 'Birthday Party', 'Hackathon', 'Cultural Night', 'Custom'];
@@ -26,6 +36,19 @@ export default function EventInputPanel(props: Props) {
     <section className="glass-card rounded-2xl p-6">
       <h2 className="font-display text-lg font-semibold text-white">Event Brief</h2>
       <p className="mt-1 text-sm text-slate-400">Describe your event and the trio of agents will plan, execute and audit it.</p>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        {props.presets.map((p) => (
+          <button
+            key={p.label}
+            onClick={() => props.onPreset(p.type, p.budget, p.guests, p.constraints)}
+            disabled={ready}
+            className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-emerald-400/40 hover:bg-emerald-400/10 hover:text-emerald-300 disabled:opacity-40"
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
         <div className="sm:col-span-2">
